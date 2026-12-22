@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>財務管家 — 收支記帳與儲錢目標管理</title>
-  <meta name="description" content="記錄收入、支出與儲錢進度，定下儲錢目標並自動計算距離目標差額，支援 iPad 與手機。" />
+  <meta name="description" content="記錄收入、支出與儲錢進度，自訂分類與儲錢目標，追蹤距離目標差額。" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="財務管家" />
   <meta name="theme-color" content="#2563eb" />
@@ -15,29 +15,25 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <div class="brand-icon">財</div>
+        <div id="brand-icon" class="brand-icon">財</div>
         <div>
-          <h1>財務管家</h1>
-          <p>記錄收入、支出與儲蓄進度，輕鬆達成儲錢目標</p>
+          <h1 id="brand-title">財務管家</h1>
+          <p id="brand-subtitle">自由設定分類、收支與儲錢目標</p>
         </div>
       </div>
 
       <div class="header-actions">
-        <select id="currency-select" class="select select-compact" aria-label="貨幣單位">
-          <option value="HK$">HK$</option>
-          <option value="NT$">NT$</option>
-          <option value="US$">US$</option>
-          <option value="¥">¥</option>
-          <option value="£">£</option>
-          <option value="€">€</option>
-        </select>
+        <button id="btn-open-settings" type="button" class="btn" title="管理分類與設定">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+          <span class="hide-mobile">分類／設定</span>
+        </button>
 
         <button id="btn-theme" type="button" class="btn btn-icon" title="切換淺色／深色主題" aria-label="切換主題">
           <svg id="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
           <svg id="icon-sun" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
         </button>
 
-        <button id="btn-backup" type="button" class="btn">
+        <button id="btn-backup" type="button" class="btn" title="資料備份與還原">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
           <span class="hide-mobile">備份</span>
         </button>
@@ -90,7 +86,7 @@
       <div class="section-header">
         <div>
           <h2>儲錢目標</h2>
-          <p id="goals-overall-summary">追蹤每個目標目前存了多少，以及距離目標還差多少</p>
+          <p id="goals-overall-summary">尚未設定儲錢目標，點擊右邊「+ 新增儲錢目標」開始規劃。</p>
         </div>
         <button id="btn-add-goal" type="button" class="btn">+ 新增儲錢目標</button>
       </div>
@@ -160,10 +156,17 @@
           </label>
         </div>
 
-        <label id="tx-category-wrap" class="field">
-          <span class="field-label">分類</span>
-          <select id="tx-category" class="select"></select>
-        </label>
+        <div id="tx-category-wrap" class="field">
+          <span class="field-label">分類（可自由新增或編輯）</span>
+          <div class="inline-add-row">
+            <select id="tx-category" class="select"></select>
+            <button id="btn-tx-manage-cats" type="button" class="btn btn-sm" title="管理分類">管理</button>
+          </div>
+          <div class="inline-add-row" style="margin-top:4px;">
+            <input id="tx-new-cat-input" class="input" type="text" maxlength="20" placeholder="直接輸入新分類名稱…" />
+            <button id="btn-tx-add-cat" type="button" class="btn btn-sm">+ 新增分類</button>
+          </div>
+        </div>
 
         <label id="tx-goal-wrap" class="field hidden">
           <span class="field-label">存入哪個儲錢目標</span>
@@ -172,7 +175,7 @@
 
         <label class="field">
           <span class="field-label">備註（選填）</span>
-          <input id="tx-note" class="input" type="text" maxlength="60" placeholder="例如：午餐、月薪、存入旅行基金…" />
+          <input id="tx-note" class="input" type="text" maxlength="60" placeholder="輸入備註…" />
         </label>
 
         <div class="modal-footer">
@@ -196,13 +199,13 @@
       <form id="form-goal" style="display:flex; flex-direction:column; gap:12px;">
         <label class="field">
           <span class="field-label">目標名稱</span>
-          <input id="goal-name" class="input" type="text" required maxlength="30" placeholder="例如：日本旅行、應急金、買新電腦" />
+          <input id="goal-name" class="input" type="text" required maxlength="30" placeholder="例如：旅行基金、應急金" />
         </label>
 
         <div class="form-grid-2">
           <label class="field">
             <span class="field-label">目標金額</span>
-            <input id="goal-target" class="input tabular" type="number" step="0.01" min="1" required placeholder="10000" style="font-weight:700;" />
+            <input id="goal-target" class="input tabular" type="number" step="0.01" min="1" required placeholder="0" style="font-weight:700;" />
           </label>
           <label class="field">
             <span class="field-label">目標日期（選填）</span>
@@ -231,6 +234,70 @@
     </div>
   </div>
 
+  <!-- Modal: Settings & Category Manager -->
+  <div id="modal-settings" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>分類管理與個人設定</h3>
+        <button id="close-settings-modal" type="button" class="btn btn-icon btn-sm">✕</button>
+      </div>
+
+      <div class="form-grid-2">
+        <label class="field">
+          <span class="field-label">網站名稱</span>
+          <input id="setting-title" class="input" type="text" maxlength="20" placeholder="財務管家" />
+        </label>
+        <label class="field">
+          <span class="field-label">貨幣符號</span>
+          <input id="setting-currency" class="input" type="text" maxlength="6" placeholder="HK$" />
+        </label>
+      </div>
+
+      <label class="field">
+        <span class="field-label">副標題</span>
+        <input id="setting-subtitle" class="input" type="text" maxlength="40" placeholder="自由設定分類、收支與儲錢目標" />
+      </label>
+
+      <div style="border-top:1px solid var(--card-border); padding-top:12px; display:flex; flex-direction:column; gap:10px;">
+        <div class="segmented" style="align-self:flex-start;">
+          <button id="tab-cat-expense" type="button" class="active">支出分類</button>
+          <button id="tab-cat-income" type="button">收入分類</button>
+        </div>
+
+        <div class="inline-add-row">
+          <input id="manage-new-cat-name" class="input" type="text" maxlength="20" placeholder="輸入分類名稱…" />
+          <button id="btn-manage-add-cat" type="button" class="btn btn-primary btn-sm">+ 新增</button>
+        </div>
+
+        <div id="cat-manage-list" class="cat-manage-list"></div>
+      </div>
+
+      <div class="modal-footer" style="justify-content:flex-end;">
+        <button id="btn-save-settings" type="button" class="btn btn-primary">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Rename Category -->
+  <div id="modal-rename-cat" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>編輯分類名稱</h3>
+        <button id="close-rename-cat" type="button" class="btn btn-icon btn-sm">✕</button>
+      </div>
+      <form id="form-rename-cat" style="display:flex; flex-direction:column; gap:12px;">
+        <label class="field">
+          <span class="field-label">新分類名稱</span>
+          <input id="rename-cat-input" class="input" type="text" required maxlength="20" />
+        </label>
+        <div class="modal-footer" style="justify-content:flex-end;">
+          <button id="cancel-rename-cat" type="button" class="btn">取消</button>
+          <button type="submit" class="btn btn-primary">儲存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal: Backup -->
   <div id="modal-backup" class="modal-backdrop hidden">
     <div class="modal">
@@ -238,14 +305,14 @@
         <h3>資料備份與還原</h3>
         <button id="close-backup-modal" type="button" class="btn btn-icon btn-sm">✕</button>
       </div>
-      <p style="margin:0; font-size:12px; color:var(--muted); line-height:1.6;">你可以隨時將所有收支紀錄與儲錢目標匯出成 JSON 備份檔，方便在不同裝置間還原。</p>
+      <p style="margin:0; font-size:12px; color:var(--muted); line-height:1.6;">所有分類、設定、收支紀錄與儲錢目標皆儲存在目前瀏覽器中，可隨時匯出 JSON 備份或還原。</p>
       <div style="display:flex; flex-direction:column; gap:10px;">
         <button id="btn-export-json" type="button" class="btn btn-primary">匯出備份檔 (.json)</button>
         <label class="btn" style="cursor:pointer;">
           匯入備份檔 (.json)
           <input id="input-import-json" type="file" accept=".json" hidden />
         </label>
-        <button id="btn-clear-all" type="button" class="btn" style="color:var(--error);">清空所有資料（從零開始）</button>
+        <button id="btn-clear-all" type="button" class="btn" style="color:var(--error);">清空所有資料</button>
       </div>
     </div>
   </div>
