@@ -1,0 +1,9 @@
+{
+  "name": "財務管家",
+  "short_name": "財務管家",
+  "description": "記錄收入、支出與儲錢進度，自訂儲錢目標並追蹤距離目標差額。",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f6f5f1",
+  "theme_color": "#2563eb"
+}
