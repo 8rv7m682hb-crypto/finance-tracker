@@ -1,45 +1,41 @@
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'finance_tracker_v1';
+  // Bumped to v2 so browsers with old v1 sample data start completely clean
+  const STORAGE_KEY = 'finance_tracker_v2';
   const THEME_KEY = 'finance_tracker_theme_v1';
   const CHART_COLORS = [
     '#2563eb', '#0d9488', '#d97706', '#e11d48', '#4f46e5', '#65a30d'
   ];
-  const EXPENSE_CATS = ['飲食', '交通', '購物', '娛樂', '住屋／帳單', '學習', '醫療', '其他支出'];
-  const INCOME_CATS = ['薪金', '兼職／外快', '獎金', '投資回報', '零用錢', '其他收入'];
 
-  function todayISO(offsetDays = 0) {
+  function createEmptyData() {
+    return {
+      title: '財務管家',
+      subtitle: '自由設定分類、收支與儲錢目標',
+      currency: 'HK$',
+      expenseCategories: [],
+      incomeCategories: [],
+      goals: [],
+      transactions: []
+    };
+  }
+
+  function todayISO() {
     const d = new Date();
-    d.setDate(d.getDate() + offsetDays);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
-  const DEFAULT_DATA = {
-    currency: 'HK$',
-    goals: [
-      { id: 'g-1', name: '應急備用金', target: 30000, initial: 12000, deadline: todayISO(180), color: CHART_COLORS[0] },
-      { id: 'g-2', name: '日本旅行基金', target: 15000, initial: 4500, deadline: todayISO(120), color: CHART_COLORS[1] }
-    ],
-    transactions: [
-      { id: 't-1', type: 'income', amount: 18500, category: '薪金', note: '本月薪金', date: todayISO(-10), goalId: '' },
-      { id: 't-2', type: 'expense', amount: 4200, category: '住屋／帳單', note: '租金與水電', date: todayISO(-9), goalId: '' },
-      { id: 't-3', type: 'saving', amount: 3000, category: '儲錢', note: '每月固定儲蓄', date: todayISO(-8), goalId: 'g-1' },
-      { id: 't-4', type: 'saving', amount: 2000, category: '儲錢', note: '撥入旅行基金', date: todayISO(-7), goalId: 'g-2' },
-      { id: 't-5', type: 'expense', amount: 680, category: '飲食', note: '日常餐飲', date: todayISO(-4), goalId: '' },
-      { id: 't-6', type: 'expense', amount: 320, category: '交通', note: '八達通增值', date: todayISO(-2), goalId: '' }
-    ]
-  };
-
   const state = {
-    data: { currency: 'HK$', goals: [], transactions: [] },
+    data: createEmptyData(),
     monthFilter: 'all',
     typeFilter: 'all',
     search: '',
     editingTxId: null,
     editingTxType: 'expense',
     editingGoalId: null,
-    selectedGoalColor: CHART_COLORS[0]
+    selectedGoalColor: CHART_COLORS[0],
+    manageCatType: 'expense', // 'expense' | 'income'
+    renamingCat: null // { type, oldName }
   };
 
   function uid(prefix) {
@@ -88,15 +84,19 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.goals) && Array.isArray(parsed.transactions)) {
-          state.data = parsed;
+          state.data = {
+            ...createEmptyData(),
+            ...parsed,
+            expenseCategories: Array.isArray(parsed.expenseCategories) ? parsed.expenseCategories : [],
+            incomeCategories: Array.isArray(parsed.incomeCategories) ? parsed.incomeCategories : []
+          };
           return;
         }
       }
-      state.data = JSON.parse(JSON.stringify(DEFAULT_DATA));
-      saveData();
-    } catch (_) {
-      state.data = JSON.parse(JSON.stringify(DEFAULT_DATA));
-    }
+      // Clean out any old v1 sample cache
+      localStorage.removeItem('finance_tracker_v1');
+    } catch (_) {}
+    state.data = createEmptyData();
   }
 
   function saveData() {
@@ -105,6 +105,10 @@
     } catch (_) {
       document.getElementById('storage-hint').textContent = '儲存空間已滿，請先匯出 JSON 備份。';
     }
+  }
+
+  function getCatsByType(type) {
+    return type === 'income' ? state.data.incomeCategories : state.data.expenseCategories;
   }
 
   function getGoalSavedAmount(goal) {
@@ -117,6 +121,16 @@
   function getPeriodTransactions() {
     if (state.monthFilter === 'all') return state.data.transactions;
     return state.data.transactions.filter(t => (t.date || '').startsWith(state.monthFilter));
+  }
+
+  // --- Render ---
+  function renderBrand() {
+    const title = state.data.title || '財務管家';
+    const sub = state.data.subtitle || '自由設定分類、收支與儲錢目標';
+    document.getElementById('brand-title').textContent = title;
+    document.getElementById('brand-subtitle').textContent = sub;
+    document.getElementById('brand-icon').textContent = Array.from(title.trim())[0] || '財';
+    document.title = title;
   }
 
   function renderMonthFilter() {
@@ -170,14 +184,14 @@
           <span class="tabular" style="font-weight:600;">${fmtMoney(b.val)}</span>
         </div>
         <div class="progress-track">
-          <div class="progress-fill" style="width:${Math.round((b.val / maxVal) * 100)}%; background:${b.color}"></div>
+          <div class="progress-fill" style="width:${income || expense || saving ? Math.round((b.val / maxVal) * 100) : 0}%; background:${b.color}"></div>
         </div>
       </div>
     `).join('');
 
     const byCat = {};
     expenseList.forEach(t => {
-      const k = t.category || '其他支出';
+      const k = t.category || '未分類';
       byCat[k] = (byCat[k] || 0) + Number(t.amount || 0);
     });
     const entries = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
@@ -229,8 +243,8 @@
       summaryEl.textContent = '尚未設定儲錢目標，點擊右邊「+ 新增儲錢目標」開始規劃。';
       grid.innerHTML = `
         <div class="empty-goals">
-          <div style="font-weight:600; margin-bottom:4px;">還沒有儲錢目標</div>
-          <div style="font-size:12px; color:var(--muted);">例如：旅行基金、應急備用金、買新電腦，系統會自動計算距離目標還差幾多。</div>
+          <div style="font-weight:600; margin-bottom:4px;">暫時未有儲錢目標</div>
+          <div style="font-size:12px; color:var(--muted);">建立目標後，系統會自動計算目前進度與距離目標還差幾多。</div>
         </div>
       `;
       return;
@@ -273,7 +287,7 @@
               </div>
               ${pace ? `<p class="goal-pace">${escapeHtml(pace)}</p>` : ''}
             </div>
-            <button data-edit-goal="${escapeHtml(goal.id)}" type="button" class="btn btn-sm" style="padding:3px 8px;">編輯</button>
+            <button data-edit-goal="${escapeHtml(goal.id)}" type="button" class="btn btn-xs">編輯</button>
           </div>
           <div>
             <div class="goal-progress-labels">
@@ -322,7 +336,7 @@
 
     const el = document.getElementById('tx-list');
     if (list.length === 0) {
-      el.innerHTML = '<div style="padding:36px 16px; text-align:center; font-size:12px; color:var(--muted);">找不到符合的紀錄，點擊右上角「+ 新增紀錄」開始記帳。</div>';
+      el.innerHTML = '<div style="padding:36px 16px; text-align:center; font-size:12px; color:var(--muted);">暫時沒有任何紀錄，點擊右上角「+ 新增紀錄」開始記帳。</div>';
       return;
     }
 
@@ -332,7 +346,7 @@
       const color = isIncome ? 'var(--success)' : (isSaving ? 'var(--primary)' : 'var(--error)');
       const sign = isIncome ? '+' : (isSaving ? '★ ' : '−');
       const goal = isSaving ? state.data.goals.find(g => g.id === tx.goalId) : null;
-      const sub = isSaving ? (goal ? `目標：${goal.name}` : '一般儲蓄') : (tx.category || (isIncome ? '收入' : '支出'));
+      const sub = isSaving ? (goal ? `目標：${goal.name}` : '一般儲蓄') : (tx.category || '未分類');
       return `
         <button data-edit-tx="${escapeHtml(tx.id)}" type="button" class="tx-row">
           <div class="tx-left">
@@ -356,15 +370,24 @@
   }
 
   function renderAll() {
-    document.getElementById('currency-select').value = state.data.currency || 'HK$';
+    renderBrand();
     renderMonthFilter();
     renderKPIs();
     renderGoals();
     renderTransactions();
   }
 
-  // --- Modals ---
-  function setTxTypeUI(type) {
+  // --- Category Select inside Tx Modal ---
+  function populateTxCategorySelect(type, selectedValue = '') {
+    const cats = getCatsByType(type);
+    const sel = document.getElementById('tx-category');
+    const options = ['未分類', ...cats];
+    if (selectedValue && !options.includes(selectedValue)) options.push(selectedValue);
+    sel.innerHTML = options.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+    sel.value = selectedValue && options.includes(selectedValue) ? selectedValue : '未分類';
+  }
+
+  function setTxTypeUI(type, presetCat = '') {
     state.editingTxType = type;
     document.querySelectorAll('[data-tx-type]').forEach(btn => {
       const t = btn.dataset.txType;
@@ -382,24 +405,23 @@
     } else {
       catWrap.classList.remove('hidden');
       goalWrap.classList.add('hidden');
-      const cats = type === 'income' ? INCOME_CATS : EXPENSE_CATS;
-      document.getElementById('tx-category').innerHTML = cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      populateTxCategorySelect(type, presetCat);
     }
   }
 
   function openTxModal(type = 'expense', editId = null, presetGoalId = '') {
     state.editingTxId = editId;
     document.getElementById('modal-tx-title').textContent = editId ? '編輯紀錄' : '新增紀錄';
+    document.getElementById('tx-new-cat-input').value = '';
     const delBtn = document.getElementById('btn-delete-tx');
     if (editId) {
       const tx = state.data.transactions.find(t => t.id === editId);
       if (!tx) return;
-      setTxTypeUI(tx.type);
+      setTxTypeUI(tx.type, tx.category || '未分類');
       document.getElementById('tx-amount').value = tx.amount;
       document.getElementById('tx-date').value = tx.date || todayISO();
       document.getElementById('tx-note').value = tx.note || '';
       if (tx.type === 'saving') document.getElementById('tx-goal').value = tx.goalId || '';
-      else document.getElementById('tx-category').value = tx.category || (tx.type === 'income' ? INCOME_CATS[0] : EXPENSE_CATS[0]);
       delBtn.classList.remove('hidden');
     } else {
       setTxTypeUI(type);
@@ -413,6 +435,7 @@
     setTimeout(() => document.getElementById('tx-amount').focus(), 40);
   }
 
+  // --- Goal Modal ---
   function renderGoalColors() {
     const el = document.getElementById('goal-color-picker');
     el.innerHTML = CHART_COLORS.map(c => `<button type="button" data-gcolor="${c}" class="color-swatch ${state.selectedGoalColor === c ? 'active' : ''}" style="background:${c}" aria-label="選擇顏色"></button>`).join('');
@@ -448,6 +471,85 @@
     setTimeout(() => document.getElementById('goal-name').focus(), 40);
   }
 
+  // --- Settings & Category Manager ---
+  function openSettingsModal(focusType = 'expense') {
+    state.manageCatType = focusType;
+    document.getElementById('setting-title').value = state.data.title || '財務管家';
+    document.getElementById('setting-subtitle').value = state.data.subtitle || '';
+    document.getElementById('setting-currency').value = state.data.currency || 'HK$';
+    document.getElementById('manage-new-cat-name').value = '';
+    renderManageCategories();
+    document.getElementById('modal-settings').classList.remove('hidden');
+  }
+
+  function renderManageCategories() {
+    document.getElementById('tab-cat-expense').classList.toggle('active', state.manageCatType === 'expense');
+    document.getElementById('tab-cat-income').classList.toggle('active', state.manageCatType === 'income');
+
+    const cats = getCatsByType(state.manageCatType);
+    const listEl = document.getElementById('cat-manage-list');
+    if (cats.length === 0) {
+      listEl.innerHTML = `<div style="padding:14px; text-align:center; font-size:12px; color:var(--muted); border:1px dashed var(--border); border-radius:8px;">尚未新增${state.manageCatType === 'income' ? '收入' : '支出'}分類，請在上方輸入新增。</div>`;
+      return;
+    }
+
+    listEl.innerHTML = cats.map(name => `
+      <div class="cat-manage-item">
+        <span class="truncate">${escapeHtml(name)}</span>
+        <div class="cat-manage-actions">
+          <button type="button" class="btn btn-xs" data-rename-cat="${escapeHtml(name)}">編輯</button>
+          <button type="button" class="btn-danger-text" data-del-cat="${escapeHtml(name)}">刪除</button>
+        </div>
+      </div>
+    `).join('');
+
+    listEl.querySelectorAll('[data-rename-cat]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const oldName = btn.dataset.renameCat;
+        state.renamingCat = { type: state.manageCatType, oldName };
+        document.getElementById('rename-cat-input').value = oldName;
+        document.getElementById('modal-rename-cat').classList.remove('hidden');
+        setTimeout(() => document.getElementById('rename-cat-input').focus(), 40);
+      });
+    });
+
+    listEl.querySelectorAll('[data-del-cat]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const name = btn.dataset.delCat;
+        const type = state.manageCatType;
+        openConfirm('刪除分類', `確定要刪除「${name}」嗎？使用此分類的紀錄將保留並自動改為「未分類」。`, () => {
+          if (type === 'income') {
+            state.data.incomeCategories = state.data.incomeCategories.filter(c => c !== name);
+          } else {
+            state.data.expenseCategories = state.data.expenseCategories.filter(c => c !== name);
+          }
+          state.data.transactions.forEach(t => {
+            if (t.type === type && t.category === name) t.category = '未分類';
+          });
+          saveData();
+          renderManageCategories();
+          if (state.editingTxType === type) populateTxCategorySelect(type);
+          renderAll();
+          showToast(`已刪除分類「${name}」`);
+        });
+      });
+    });
+  }
+
+  function addCategory(type, rawName) {
+    const name = rawName.trim();
+    if (!name || name === '未分類') return false;
+    const arr = getCatsByType(type);
+    if (arr.includes(name)) {
+      showToast('此分類已存在');
+      return false;
+    }
+    arr.push(name);
+    saveData();
+    return true;
+  }
+
+  // --- Confirm ---
   let confirmFn = null;
   function openConfirm(title, desc, fn) {
     confirmFn = fn;
@@ -460,11 +562,83 @@
   document.getElementById('btn-theme').addEventListener('click', () => {
     applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
   });
-  document.getElementById('currency-select').addEventListener('change', (e) => {
-    state.data.currency = e.target.value;
+  document.getElementById('btn-open-settings').addEventListener('click', () => openSettingsModal('expense'));
+  document.getElementById('close-settings-modal').addEventListener('click', () => document.getElementById('modal-settings').classList.add('hidden'));
+  document.getElementById('btn-save-settings').addEventListener('click', () => {
+    state.data.title = document.getElementById('setting-title').value.trim() || '財務管家';
+    state.data.subtitle = document.getElementById('setting-subtitle').value.trim();
+    state.data.currency = document.getElementById('setting-currency').value.trim() || 'HK$';
     saveData();
+    document.getElementById('modal-settings').classList.add('hidden');
     renderAll();
+    showToast('已儲存設定');
   });
+
+  document.getElementById('tab-cat-expense').addEventListener('click', () => {
+    state.manageCatType = 'expense';
+    renderManageCategories();
+  });
+  document.getElementById('tab-cat-income').addEventListener('click', () => {
+    state.manageCatType = 'income';
+    renderManageCategories();
+  });
+  document.getElementById('btn-manage-add-cat').addEventListener('click', () => {
+    const input = document.getElementById('manage-new-cat-name');
+    if (addCategory(state.manageCatType, input.value)) {
+      showToast(`已新增分類「${input.value.trim()}」`);
+      input.value = '';
+      renderManageCategories();
+    }
+  });
+  document.getElementById('manage-new-cat-name').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      document.getElementById('btn-manage-add-cat').click();
+    }
+  });
+
+  // Rename Category modal
+  document.getElementById('close-rename-cat').addEventListener('click', () => document.getElementById('modal-rename-cat').classList.add('hidden'));
+  document.getElementById('cancel-rename-cat').addEventListener('click', () => document.getElementById('modal-rename-cat').classList.add('hidden'));
+  document.getElementById('form-rename-cat').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!state.renamingCat) return;
+    const newName = document.getElementById('rename-cat-input').value.trim();
+    if (!newName || newName === '未分類') return;
+    const { type, oldName } = state.renamingCat;
+    const arr = getCatsByType(type);
+    if (newName !== oldName && arr.includes(newName)) {
+      showToast('分類名稱已重複');
+      return;
+    }
+    const idx = arr.indexOf(oldName);
+    if (idx >= 0) arr[idx] = newName;
+    state.data.transactions.forEach(t => {
+      if (t.type === type && t.category === oldName) t.category = newName;
+    });
+    saveData();
+    state.renamingCat = null;
+    document.getElementById('modal-rename-cat').classList.add('hidden');
+    renderManageCategories();
+    renderAll();
+    showToast(`已更新分類名稱為「${newName}」`);
+  });
+
+  // Inline category add/manage inside Tx modal
+  document.getElementById('btn-tx-add-cat').addEventListener('click', () => {
+    const input = document.getElementById('tx-new-cat-input');
+    const name = input.value.trim();
+    if (!name) return;
+    if (addCategory(state.editingTxType, name)) {
+      populateTxCategorySelect(state.editingTxType, name);
+      input.value = '';
+      showToast(`已新增分類「${name}」`);
+    }
+  });
+  document.getElementById('btn-tx-manage-cats').addEventListener('click', () => {
+    openSettingsModal(state.editingTxType === 'income' ? 'income' : 'expense');
+  });
+
   document.getElementById('month-filter').addEventListener('change', (e) => {
     state.monthFilter = e.target.value;
     renderKPIs();
@@ -494,7 +668,7 @@
       type,
       amount,
       date: document.getElementById('tx-date').value || todayISO(),
-      category: type === 'saving' ? '儲錢' : document.getElementById('tx-category').value,
+      category: type === 'saving' ? '儲錢' : (document.getElementById('tx-category').value || '未分類'),
       goalId: type === 'saving' ? document.getElementById('tx-goal').value : '',
       note: document.getElementById('tx-note').value.trim()
     };
@@ -582,7 +756,12 @@
       try {
         const parsed = JSON.parse(String(reader.result || ''));
         if (!Array.isArray(parsed.goals) || !Array.isArray(parsed.transactions)) throw new Error();
-        state.data = parsed;
+        state.data = {
+          ...createEmptyData(),
+          ...parsed,
+          expenseCategories: Array.isArray(parsed.expenseCategories) ? parsed.expenseCategories : [],
+          incomeCategories: Array.isArray(parsed.incomeCategories) ? parsed.incomeCategories : []
+        };
         saveData();
         backupModal.classList.add('hidden');
         renderAll();
@@ -596,8 +775,8 @@
   });
   document.getElementById('btn-clear-all').addEventListener('click', () => {
     backupModal.classList.add('hidden');
-    openConfirm('清空所有資料', '這會移除目前所有收支紀錄與儲錢目標，讓你從零開始。確定要清空嗎？', () => {
-      state.data = { currency: state.data.currency || 'HK$', goals: [], transactions: [] };
+    openConfirm('清空所有資料', '這會移除所有分類、收支紀錄與儲錢目標。確定要清空嗎？', () => {
+      state.data = createEmptyData();
       saveData();
       renderAll();
       showToast('已清空所有資料');
@@ -614,7 +793,7 @@
     document.getElementById('modal-confirm').classList.add('hidden');
   });
 
-  ['modal-tx', 'modal-goal', 'modal-backup', 'modal-confirm'].forEach(id => {
+  ['modal-tx', 'modal-goal', 'modal-settings', 'modal-rename-cat', 'modal-backup', 'modal-confirm'].forEach(id => {
     const el = document.getElementById(id);
     el.addEventListener('click', (e) => { if (e.target === el) el.classList.add('hidden'); });
   });
